@@ -115,6 +115,72 @@ mod tests {
         assert_eq!(state.cache_read_tokens, 999_000);
     }
 
+    /// Usage of one chat-completions block after the deferred `Done`.
+    fn usage_of(usage: &str) -> TokenUsage {
+        let mut state = StreamState::new();
+        let chunk = format!(r#"{{"choices":[{{"delta":{{}},"finish_reason":"stop"}}],"usage":{usage}}}"#);
+        let _ = parse_sse_chunk(&chunk, &mut state, false);
+        match state.flush_done() {
+            Some(LlmEvent::Done { usage, .. }) => usage,
+            other => panic!("expected Done, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn nested_cache_write_tokens_are_captured() {
+        // Captured from Moonshot through a LiteLLM gateway.
+        let usage = usage_of(
+            r#"{"prompt_tokens":6122,"completion_tokens":38,"total_tokens":6160,"prompt_tokens_details":{"cached_tokens":0,"cache_write_tokens":5888}}"#,
+        );
+        assert_eq!(usage.cache_creation_tokens, 5888);
+        assert_eq!(usage.cache_read_tokens, 0);
+        assert_eq!(usage.input_tokens, 6122);
+        assert_eq!(usage.output_tokens, 38);
+    }
+
+    #[test]
+    fn top_level_cache_creation_tokens_are_captured() {
+        let usage = usage_of(
+            r#"{"prompt_tokens":900,"completion_tokens":5,"total_tokens":905,"cache_creation_input_tokens":700}"#,
+        );
+        assert_eq!(usage.cache_creation_tokens, 700);
+        assert_eq!(usage.output_tokens, 5);
+    }
+
+    #[test]
+    fn cache_write_folded_into_completion_tokens_is_split_back_out() {
+        // Captured: Claude through a LiteLLM gateway, first call then a call
+        // that both reads the cache and extends it.
+        let first = usage_of(r#"{"prompt_tokens":9462,"completion_tokens":9493,"total_tokens":9494}"#);
+        assert_eq!(first.cache_creation_tokens, 9461);
+        assert_eq!(first.output_tokens, 32);
+
+        let mixed = usage_of(
+            r#"{"prompt_tokens":13978,"completion_tokens":4548,"total_tokens":14010,"prompt_tokens_details":{"cached_tokens":9461}}"#,
+        );
+        assert_eq!(mixed.cache_read_tokens, 9461);
+        assert_eq!(mixed.cache_creation_tokens, 4516);
+        assert_eq!(mixed.output_tokens, 32);
+    }
+
+    #[test]
+    fn consistent_totals_are_never_rewritten() {
+        // Ordinary block, a total that includes hidden reasoning tokens, and a
+        // total that leaves the cached tokens out.
+        for (block, output) in [
+            (r#"{"prompt_tokens":100,"completion_tokens":20,"total_tokens":120}"#, 20),
+            (r#"{"prompt_tokens":100,"completion_tokens":20,"total_tokens":180}"#, 20),
+            (
+                r#"{"prompt_tokens":1000,"completion_tokens":700,"total_tokens":1100,"prompt_tokens_details":{"cached_tokens":600}}"#,
+                700,
+            ),
+        ] {
+            let usage = usage_of(block);
+            assert_eq!(usage.output_tokens, output, "{block}");
+            assert_eq!(usage.cache_creation_tokens, 0, "{block}");
+        }
+    }
+
     #[test]
     fn usage_without_cache_fields_unchanged() {
         // Provider that only sends prompt_tokens (no cache fields)

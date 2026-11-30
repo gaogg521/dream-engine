@@ -57,6 +57,25 @@ mod tests {
     }
 
     #[test]
+    fn cache_write_tokens_are_captured() {
+        // Captured from a GPT-5.6 model through a LiteLLM gateway.
+        let mut state = StreamState::new();
+        let events = parse_sse_chunk(
+            r#"{"type":"response.completed","response":{"status":"completed","output":[],"usage":{"input_tokens":6036,"input_tokens_details":{"cache_write_tokens":6033,"cached_tokens":0},"output_tokens":5}}}"#,
+            &mut state,
+        );
+
+        match events.last() {
+            Some(LlmEvent::Done { usage, .. }) => {
+                assert_eq!(usage.cache_creation_tokens, 6033);
+                assert_eq!(usage.cache_read_tokens, 0);
+                assert_eq!(usage.input_tokens, 6036);
+            }
+            event => panic!("expected Done, got {event:?}"),
+        }
+    }
+
+    #[test]
     fn completed_response_deduplicates_items_and_emits_usage() {
         let mut state = StreamState::new();
         let item = r#"{"type":"response.output_item.done","item":{"id":"fc_1","type":"function_call","call_id":"call_1","name":"read","arguments":"{}"}}"#;

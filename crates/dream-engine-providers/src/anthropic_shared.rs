@@ -294,6 +294,26 @@ impl StreamState {
     }
 }
 
+/// Input and cache counts carried by `message_delta`.
+///
+/// Anthropic itself settles them in `message_start`, but gateways that adapt
+/// other vendors to this protocol only know them at the end: their
+/// `message_start` says `input_tokens: 0` and the real figures, cache hits
+/// included, arrive here. A field that is absent or zero keeps the earlier one.
+fn apply_late_input_usage(usage: &Value, state: &mut StreamState) {
+    let late = |key: &str| usage[key].as_u64().filter(|count| *count > 0);
+    let fresh = state
+        .input_tokens
+        .saturating_sub(state.cache_creation_tokens)
+        .saturating_sub(state.cache_read_tokens);
+    let fresh = late("input_tokens").unwrap_or(fresh);
+    state.cache_creation_tokens = late("cache_creation_input_tokens").unwrap_or(state.cache_creation_tokens);
+    state.cache_read_tokens = late("cache_read_input_tokens").unwrap_or(state.cache_read_tokens);
+    state.input_tokens = fresh
+        .saturating_add(state.cache_creation_tokens)
+        .saturating_add(state.cache_read_tokens);
+}
+
 /// Parse a single SSE data payload into zero or more LlmEvents
 pub fn parse_sse_data(event_type: &str, data: &str, state: &mut StreamState) -> Vec<LlmEvent> {
     let mut events = Vec::new();
@@ -443,6 +463,7 @@ pub fn parse_sse_data(event_type: &str, data: &str, state: &mut StreamState) -> 
 
             if let Some(usage) = json.get("usage") {
                 state.output_tokens = usage["output_tokens"].as_u64().unwrap_or(0);
+                apply_late_input_usage(usage, state);
             }
 
             events.push(LlmEvent::Done {

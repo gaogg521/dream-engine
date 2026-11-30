@@ -1045,6 +1045,50 @@ mod tests {
         assert_eq!(state.cache_read_tokens, 4);
     }
 
+    /// Usage of the `Done` a `message_start` / `message_delta` pair produces.
+    fn usage_of_pair(start: &str, delta: &str) -> TokenUsage {
+        let mut state = StreamState::new();
+        let _ = parse_sse_data("message_start", start, &mut state);
+        match parse_sse_data("message_delta", delta, &mut state).pop() {
+            Some(LlmEvent::Done { usage, .. }) => usage,
+            other => panic!("expected Done, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn usage_that_only_arrives_in_message_delta_is_captured() {
+        // Captured: MiniMax behind a gateway's Anthropic endpoint.
+        let usage = usage_of_pair(
+            r#"{"message":{"usage":{"input_tokens":0,"output_tokens":0}}}"#,
+            r#"{"delta":{"stop_reason":"end_turn"},"usage":{"input_tokens":213,"output_tokens":16,"cache_read_input_tokens":5835}}"#,
+        );
+        assert_eq!(usage.input_tokens, 6048);
+        assert_eq!(usage.cache_read_tokens, 5835);
+        assert_eq!(usage.output_tokens, 16);
+    }
+
+    #[test]
+    fn message_delta_repeating_the_start_counts_does_not_double_them() {
+        let usage = usage_of_pair(
+            r#"{"message":{"usage":{"input_tokens":4,"cache_creation_input_tokens":9069,"output_tokens":1}}}"#,
+            r#"{"delta":{"stop_reason":"end_turn"},"usage":{"input_tokens":4,"output_tokens":4,"cache_creation_input_tokens":9069}}"#,
+        );
+        assert_eq!(usage.input_tokens, 9073);
+        assert_eq!(usage.cache_creation_tokens, 9069);
+    }
+
+    #[test]
+    fn output_only_message_delta_keeps_the_start_counts() {
+        let usage = usage_of_pair(
+            r#"{"message":{"usage":{"input_tokens":12,"cache_creation_input_tokens":3,"cache_read_input_tokens":4}}}"#,
+            r#"{"delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":7}}"#,
+        );
+        assert_eq!(usage.input_tokens, 19);
+        assert_eq!(usage.cache_creation_tokens, 3);
+        assert_eq!(usage.cache_read_tokens, 4);
+        assert_eq!(usage.output_tokens, 7);
+    }
+
     // --- Image block projection ---
 
     #[test]

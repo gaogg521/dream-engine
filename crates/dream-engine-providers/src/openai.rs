@@ -56,6 +56,7 @@ pub(crate) struct StreamState {
     input_tokens: u64,
     output_tokens: u64,
     cache_read_tokens: u64,
+    cache_creation_tokens: u64,
     diagnostics: OpenAiStreamDiagnostics,
     /// Deferred Done event: populated when finish_reason arrives, emitted on
     /// [DONE] so the final usage-only chunk has a chance to update token counts.
@@ -73,6 +74,7 @@ impl StreamState {
             input_tokens: 0,
             output_tokens: 0,
             cache_read_tokens: 0,
+            cache_creation_tokens: 0,
             diagnostics: OpenAiStreamDiagnostics::default(),
             pending_done: None,
             stream_error: None,
@@ -97,7 +99,7 @@ impl StreamState {
                 usage: TokenUsage {
                     input_tokens: self.input_tokens,
                     output_tokens: self.output_tokens,
-                    cache_creation_tokens: 0,
+                    cache_creation_tokens: self.cache_creation_tokens,
                     cache_read_tokens: self.cache_read_tokens,
                 },
             },
@@ -197,6 +199,43 @@ impl StreamState {
     }
 }
 
+/// Cache-write count of a chat-completions `usage` block, wherever the vendor
+/// puts it: nested under `prompt_tokens_details` (OpenRouter, Moonshot,
+/// DashScope, LiteLLM) or Anthropic-named at the top level (gateways fronting
+/// Claude). `None` = the block does not report writes at all.
+fn reported_cache_write(usage: &Value) -> Option<u64> {
+    [
+        "/prompt_tokens_details/cache_write_tokens",
+        "/prompt_tokens_details/cache_creation_tokens",
+        "/prompt_tokens_details/cache_creation_input_tokens",
+        "/cache_creation_input_tokens",
+        "/cache_write_tokens",
+    ]
+    .iter()
+    .find_map(|path| usage.pointer(path).and_then(Value::as_u64))
+}
+
+/// Recovers `(cache_write, output)` from a `usage` block that counts cache
+/// writes as completion tokens.
+///
+/// Observed on a LiteLLM gateway serving Claude over chat completions: the
+/// first call of a conversation reports `prompt 9462, completion 9493, total
+/// 9494`, and the next call reads exactly `9493 - (9494 - 9462) = 9461` tokens
+/// from cache. `completion_tokens` is by definition part of the total, so
+/// `completion > total - prompt` cannot be real output; the excess is the
+/// write, and `total - prompt` is what the model actually produced.
+///
+/// Left alone when the excess does not fit in the uncached prompt, or equals
+/// the cache read (a total that merely leaves cached tokens out).
+fn cache_write_folded_into_completion(usage: &Value, cache_read: u64) -> Option<(u64, u64)> {
+    let prompt = usage["prompt_tokens"].as_u64()?;
+    let completion = usage["completion_tokens"].as_u64()?;
+    let output = usage["total_tokens"].as_u64()?.checked_sub(prompt)?;
+    let excess = completion.checked_sub(output)?;
+    let fits = excess > 0 && excess != cache_read && excess <= prompt.saturating_sub(cache_read);
+    fits.then_some((excess, output))
+}
+
 pub(crate) fn parse_sse_chunk(data: &str, state: &mut StreamState, auto_tool_id: bool) -> Vec<LlmEvent> {
     let mut events = Vec::new();
 
@@ -231,6 +270,12 @@ pub(crate) fn parse_sse_chunk(data: &str, state: &mut StreamState, auto_tool_id:
             .or_else(|| usage["cached_tokens"].as_u64())
             .or_else(|| usage["prompt_cache_hit_tokens"].as_u64())
             .unwrap_or(state.cache_read_tokens);
+        if let Some(written) = reported_cache_write(usage) {
+            state.cache_creation_tokens = written;
+        } else if let Some((written, output)) = cache_write_folded_into_completion(usage, state.cache_read_tokens) {
+            state.cache_creation_tokens = written;
+            state.output_tokens = output;
+        }
     }
 
     let Some(choice) = json["choices"].as_array().and_then(|c| c.first()) else {

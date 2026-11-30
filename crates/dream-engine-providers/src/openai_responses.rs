@@ -171,7 +171,11 @@ fn parse_usage(usage: &Value) -> TokenUsage {
     TokenUsage {
         input_tokens: usage.get("input_tokens").and_then(Value::as_u64).unwrap_or(0),
         output_tokens: usage.get("output_tokens").and_then(Value::as_u64).unwrap_or(0),
-        cache_creation_tokens: 0,
+        // Part of `input_tokens`, like the cache read below.
+        cache_creation_tokens: usage
+            .pointer("/input_tokens_details/cache_write_tokens")
+            .and_then(Value::as_u64)
+            .unwrap_or(0),
         cache_read_tokens: usage
             .pointer("/input_tokens_details/cached_tokens")
             .and_then(Value::as_u64)
