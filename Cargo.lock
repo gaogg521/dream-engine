@@ -1118,7 +1118,7 @@ checksum = "1435fa1053d8b2fbbe9be7e97eca7f33d37b28409959813daefc1446a14247f1"
 
 [[package]]
 name = "dream-engine-agent"
-version = "0.2.11"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1155,7 +1155,7 @@ dependencies = [
 
 [[package]]
 name = "dream-engine-cli"
-version = "0.2.11"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -1179,7 +1179,7 @@ dependencies = [
 
 [[package]]
 name = "dream-engine-compact"
-version = "0.2.11"
+version = "0.3.0"
 dependencies = [
  "regex",
  "serde",
@@ -1190,7 +1190,7 @@ dependencies = [
 
 [[package]]
 name = "dream-engine-config"
-version = "0.2.11"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1217,7 +1217,7 @@ dependencies = [
 
 [[package]]
 name = "dream-engine-mcp"
-version = "0.2.11"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1239,7 +1239,7 @@ dependencies = [
 
 [[package]]
 name = "dream-engine-memory"
-version = "0.2.11"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "dream-engine-config",
@@ -1255,7 +1255,7 @@ dependencies = [
 
 [[package]]
 name = "dream-engine-process"
-version = "0.2.11"
+version = "0.3.0"
 dependencies = [
  "libc",
  "tempfile",
@@ -1267,7 +1267,7 @@ dependencies = [
 
 [[package]]
 name = "dream-engine-protocol"
-version = "0.2.11"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "dream-engine-types",
@@ -1281,7 +1281,7 @@ dependencies = [
 
 [[package]]
 name = "dream-engine-providers"
-version = "0.2.11"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1313,7 +1313,7 @@ dependencies = [
 
 [[package]]
 name = "dream-engine-skills"
-version = "0.2.11"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1342,7 +1342,7 @@ dependencies = [
 
 [[package]]
 name = "dream-engine-tools"
-version = "0.2.11"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1365,7 +1365,7 @@ dependencies = [
 
 [[package]]
 name = "dream-engine-tui"
-version = "0.2.11"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "crossterm",
@@ -1382,7 +1382,7 @@ dependencies = [
 
 [[package]]
 name = "dream-engine-types"
-version = "0.2.11"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
