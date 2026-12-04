@@ -107,7 +107,7 @@ aws-sdk-sts          = { version = "1", default-features = false, features = ["r
 rustls-webpki = "0.103.13"
 
 # JWT creation (for Vertex GCP service account auth)
-jsonwebtoken = "10"
+jsonwebtoken = "12"
 
 # Base64 encoding
 base64 = "0.22"
