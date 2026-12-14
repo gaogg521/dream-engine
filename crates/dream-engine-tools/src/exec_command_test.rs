@@ -59,6 +59,28 @@ mod tests {
         assert!(result.content.contains("exec-env-value"));
     }
 
+    /// The receipt must not read as a clean failure.
+    ///
+    /// `is_error: true` plus a bare "timed out" is what a model reads as "that
+    /// didn't happen, do it again" — and for a command with side effects
+    /// already in flight, repeating it is the worst available move.
+    #[test]
+    fn timeout_receipt_says_the_outcome_is_unknown_not_failed() {
+        let rendered = render_timeout_result(1500, b"partial out", b"partial err");
+
+        assert!(rendered.contains("1500ms"), "the deadline must be named: {rendered}");
+        assert!(
+            rendered.contains("UNKNOWN"),
+            "an unknown outcome must not be presented as a failure: {rendered}"
+        );
+        assert!(
+            rendered.contains("not safe to repeat"),
+            "the receipt must warn against a blind retry: {rendered}"
+        );
+        // Partial output is still the only evidence of how far it got.
+        assert!(rendered.contains("partial out") && rendered.contains("partial err"));
+    }
+
     #[tokio::test]
     async fn execute_timeout_preserves_stdout_emitted_before_timeout() {
         let tool = ExecCommandTool::new(std::env::temp_dir());

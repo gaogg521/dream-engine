@@ -42,10 +42,25 @@ fn render_exit_result(exit_code: i32, stdout: &[u8], stderr: &[u8]) -> String {
     format!("Exit code: {exit_code}\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}")
 }
 
+/// A timeout is not a failure — it is an unknown outcome, and saying so is the
+/// difference between "retry it" and "find out what happened first".
+///
+/// The local process tree is killed, but whatever the command had already done
+/// by then stands: a request that reached a server, a file half-written, a page
+/// a browser was told to open. Reading a bare "timed out" plus `is_error: true`
+/// as a clean failure and re-running the command is how one slow request turns
+/// into a pile of duplicated side effects. A field report watched exactly that
+/// — `curl` to a local browser bridge, timed out client-side, retried, and the
+/// browser kept opening tabs for every attempt.
 fn render_timeout_result(timeout_ms: u64, stdout: &[u8], stderr: &[u8]) -> String {
     let stdout = String::from_utf8_lossy(stdout);
     let stderr = String::from_utf8_lossy(stderr);
-    format!("Command timed out after {timeout_ms}ms\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}")
+    format!(
+        "Command timed out after {timeout_ms}ms and was killed. \
+         Its outcome is UNKNOWN, not failed: anything it had already done still stands. \
+         Before running it again, check whether it took effect — and if it is not safe to \
+         repeat, do not retry it.\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}"
+    )
 }
 
 #[async_trait]
