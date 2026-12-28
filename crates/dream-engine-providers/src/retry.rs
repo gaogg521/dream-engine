@@ -6,6 +6,24 @@ use serde_json::Value;
 
 use crate::error::ProviderError;
 
+tokio::task_local! {
+    static FIRST_REQUEST_HAS_FALLBACK: std::cell::Cell<bool>;
+}
+
+/// A caller with a spare model owns recovery for the first stream only.
+/// Task scoping keeps parallel conversations and later tool rounds independent.
+pub async fn with_initial_model_fallback<F: Future>(request: F) -> F::Output {
+    FIRST_REQUEST_HAS_FALLBACK
+        .scope(std::cell::Cell::new(true), request)
+        .await
+}
+
+pub(crate) fn take_initial_model_fallback() -> bool {
+    FIRST_REQUEST_HAS_FALLBACK
+        .try_with(|flag| flag.replace(false))
+        .unwrap_or(false)
+}
+
 /// Retry a fallible async operation with exponential backoff
 pub async fn with_retry<F, Fut, T>(max_retries: u32, f: F) -> Result<T, ProviderError>
 where

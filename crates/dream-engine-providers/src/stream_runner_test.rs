@@ -471,6 +471,37 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn auto_primary_skips_backoff_only_for_first_stream() {
+        tokio::time::pause();
+        let count = Arc::new(AtomicU32::new(0));
+        let request = || {
+            let count = count.clone();
+            run_stream(
+                move || {
+                    count.fetch_add(1, Ordering::SeqCst);
+                    async {
+                        Err::<(), _>(ProviderError::Api {
+                            status: 502,
+                            message: "unavailable".into(),
+                        })
+                    }
+                },
+                |(), _| async { StreamOutcome::Ok },
+                RetryPolicy::new(2, true, true, true),
+            )
+        };
+        crate::retry::with_initial_model_fallback(async {
+            let start = tokio::time::Instant::now();
+            assert!(matches!(request().await, Err(ProviderError::Api { status: 502, .. })));
+            assert_eq!(count.load(Ordering::SeqCst), 1);
+            assert_eq!(start.elapsed(), Duration::ZERO);
+            assert!(request().await.is_err());
+            assert_eq!(count.load(Ordering::SeqCst), 7);
+        })
+        .await;
+    }
+
+    #[tokio::test]
     async fn test_run_stream_does_not_retry_initial_5xx_when_disabled() {
         let send_count = Arc::new(AtomicU32::new(0));
 

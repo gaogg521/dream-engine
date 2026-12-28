@@ -51,6 +51,12 @@ where
     ProcessFn: Fn(Resp, mpsc::Sender<LlmEvent>) -> ProcessFut + Clone + Send + Sync + 'static,
     ProcessFut: Future<Output = StreamOutcome> + Send + 'static,
 {
+    let policy = if crate::retry::take_initial_model_fallback() {
+        tracing::debug!("Initial stream has a fallback model; bypassing provider retries");
+        RetryPolicy::new(0, false, false, false)
+    } else {
+        policy
+    };
     let send_initial = || {
         let send = send.clone();
         async move {
